@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>minus-gpudeck</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true"></div>
+
+  <svg width="0" height="0" class="defs" aria-hidden="true">
+    <symbol id="i-warning" viewBox="0 0 16 16"><path d="M8 1.6 15 14H1L8 1.6Z" fill="var(--amber)"/><path d="M8 6.2v3.6M8 11.6v.4" stroke="#050a12" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-critical" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="var(--red)"/><path d="M8 4.4v4.2M8 11v.4" stroke="#050a12" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-sort" viewBox="0 0 10 10"><path d="M5 8 1.5 3h7L5 8Z" fill="currentColor"/></symbol>
+    <symbol id="i-close" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  </svg>
+
+  <header class="top">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+        <circle cx="14" cy="14" r="11.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="52 20.3" transform="rotate(-60 14 14)"/>
+        <circle cx="14" cy="14" r="6.5" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="26 14.8" transform="rotate(120 14 14)"/>
+        <circle cx="14" cy="14" r="1.8" fill="currentColor"/>
+      </svg>
+      <span class="brand-name">minus-gpudeck</span>
+      <span class="brand-site" id="site-name"></span>
+    </div>
+    <div class="top-status">
+      <span class="link" id="link-status" role="status"></span>
+      <time class="clock" id="clock"></time>
+      <label class="select">
+        <span class="sr-only" data-i18n="language">Language</span>
+        <select id="lang-select">
+          <option value="en">English</option>
+          <option value="ko">한국어</option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <main class="deck">
+    <div class="banner" id="banner" role="alert" hidden></div>
+
+    <aside class="core hud" id="core"></aside>
+
+    <div class="field">
+      <section class="bays" aria-labelledby="bays-title">
+        <div class="bays-head">
+          <h2 id="bays-title" data-i18n="bays.title">Servers</h2>
+          <ul class="legend" id="legend"></ul>
+        </div>
+        <div class="bays-grid" id="bays"></div>
+      </section>
+
+      <section class="logs hud" aria-label="Tables">
+        <div class="tabs" id="tabs" role="tablist">
+          <button type="button" role="tab" data-tab="processes" id="tab-processes"></button>
+          <button type="button" role="tab" data-tab="gpus" id="tab-gpus"></button>
+        </div>
+        <div class="table-wrap" id="log-table" role="tabpanel"></div>
+      </section>
+    </div>
+  </main>
+
+  <div class="tip" id="tip" role="tooltip" hidden></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

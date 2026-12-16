@@ -1,0 +1,26 @@
+# Runs the process exporter on a GPU server without a container.
+# Needs Node.js 20 or later and nvidia-smi on the server.
+#
+#   sudo cp -r . /opt/minus-gpudeck
+#   sudo cp deploy/systemd/minus-gpudeck-process-exporter.service /etc/systemd/system/
+#   sudo systemctl enable --now minus-gpudeck-process-exporter
+[Unit]
+Description=minus-gpudeck process exporter (GPU processes as Prometheus metrics)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/env node /opt/minus-gpudeck/exporter/index.js
+Environment=PORT=9101
+Restart=on-failure
+RestartSec=5
+# Any user may run nvidia-smi and read other users' command lines on a
+# default Linux setup. Where /proc is mounted with hidepid, use root instead.
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

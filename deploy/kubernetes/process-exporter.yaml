@@ -1,0 +1,97 @@
+# Optional: per-process GPU data (PID, owner, command, memory per process).
+#
+# dcgm-exporter reports each GPU, but not the processes on it. This DaemonSet
+# runs nvidia-smi on every GPU server and publishes what it sees as Prometheus
+# metrics; minus-gpudeck picks them up from Prometheus. It does not use the
+# Kubernetes API.
+#
+# What it needs, and why:
+#   hostPID            nvidia-smi only lists processes in its own PID namespace
+#   runtimeClassName   the NVIDIA runtime mounts nvidia-smi and the devices
+#   /etc/passwd        read-only, to show a user name instead of a UID
+#
+# The node selector and runtime class below match the NVIDIA GPU Operator.
+# Adjust them if your nodes are labelled differently or use the NVIDIA runtime
+# as the default runtime.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: minus-gpudeck-process-exporter
+  labels:
+    app.kubernetes.io/name: minus-gpudeck-process-exporter
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: minus-gpudeck-process-exporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: minus-gpudeck-process-exporter
+      annotations:
+        # For Prometheus setups that discover targets by annotation. With the
+        # Prometheus Operator, apply optional/podmonitor.yaml instead.
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9101"
+        prometheus.io/path: /metrics
+    spec:
+      automountServiceAccountToken: false
+      hostPID: true
+      runtimeClassName: nvidia
+      nodeSelector:
+        nvidia.com/gpu.present: "true"
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+      containers:
+        - name: exporter
+          image: minus-gpudeck:0.2.0
+          imagePullPolicy: IfNotPresent
+          command: ["node", "exporter/index.js"]
+          env:
+            - name: HOST_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            # UIDs are looked up in the server's own user list. A process that
+            # runs in a container under a UID the server does not know is
+            # shown by its number.
+            - name: PASSWD_FILE
+              value: /host/etc/passwd
+            # Ask the NVIDIA runtime for every GPU, with the management tools
+            # only. The container does not take a GPU away from the scheduler.
+            - name: NVIDIA_VISIBLE_DEVICES
+              value: all
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: utility
+          ports:
+            - name: metrics
+              containerPort: 9101
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+          resources:
+            requests:
+              cpu: 10m
+              memory: 48Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: passwd
+              mountPath: /host/etc/passwd
+              readOnly: true
+          securityContext:
+            # Root inside the container, so that /proc/<pid> of every process
+            # stays readable where /proc is mounted with hidepid; no added
+            # privileges beyond that.
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: passwd
+          hostPath:
+            path: /etc/passwd
+            type: File

@@ -1,0 +1,77 @@
+# The web server. It only reads from Prometheus; it needs no access to the
+# Kubernetes API and no access to the GPU servers.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: minus-gpudeck
+  labels:
+    app.kubernetes.io/name: minus-gpudeck
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: minus-gpudeck
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: minus-gpudeck
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server
+          # Replace with the registry you pushed or loaded the image into.
+          image: minus-gpudeck:0.2.0
+          imagePullPolicy: IfNotPresent
+          env:
+            # Any address that speaks the Prometheus HTTP API (Prometheus,
+            # Thanos Query, VictoriaMetrics).
+            - name: PROMETHEUS_URL
+              value: http://prometheus.monitoring.svc:9090
+            # Shown in the page header.
+            - name: SITE_NAME
+              value: ""
+            # Needed only when one Prometheus holds more GPU servers than this
+            # page should show:
+            # - name: METRIC_SELECTOR
+            #   value: cluster="prod-a"
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: minus-gpudeck
+  labels:
+    app.kubernetes.io/name: minus-gpudeck
+spec:
+  selector:
+    app.kubernetes.io/name: minus-gpudeck
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

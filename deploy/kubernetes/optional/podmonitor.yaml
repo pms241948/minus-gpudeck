@@ -1,0 +1,13 @@
+# For clusters that run the Prometheus Operator: scrape the process exporter.
+# The labels on this object must match your Prometheus's podMonitorSelector.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: minus-gpudeck-process-exporter
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: minus-gpudeck-process-exporter
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 15s

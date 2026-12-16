@@ -1,0 +1,34 @@
+# Runs on one machine that can reach the GPU servers: Prometheus and minus-gpudeck.
+#
+#   docker compose -f monitor.compose.yaml up -d      # then open http://<this machine>:8080
+#
+# List your GPU servers in prometheus.yml first. If you already run a
+# Prometheus, delete that service and point PROMETHEUS_URL at yours.
+services:
+  prometheus:
+    image: ${PROMETHEUS_IMAGE:-quay.io/prometheus/prometheus:latest}
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+
+  minus-gpudeck:
+    image: ${GPUDECK_IMAGE:-minus-gpudeck:0.2.0}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      PROMETHEUS_URL: http://prometheus:9090
+      SITE_NAME: ${SITE_NAME:-}
+    ports:
+      - "8080:8080"
+    depends_on:
+      - prometheus
+
+volumes:
+  prometheus-data:

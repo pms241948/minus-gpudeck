@@ -1,0 +1,18 @@
+# Scrapes the two exporters on every GPU server. Replace the example targets.
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  # dcgm-exporter: the GPUs.
+  - job_name: dcgm
+    static_configs:
+      - targets:
+          - gpu-server-01:9400
+          - gpu-server-02:9400
+
+  # minus-gpudeck process exporter: the processes on them. Optional.
+  - job_name: minus-gpudeck-process
+    static_configs:
+      - targets:
+          - gpu-server-01:9101
+          - gpu-server-02:9101
