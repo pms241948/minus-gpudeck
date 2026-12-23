@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 300" width="1000" height="300" role="img" aria-label="데이터 경로: 각 GPU 서버의 exporter를 Prometheus가 수집하고, minus-gpudeck이 Prometheus에 질의하며, 브라우저는 minus-gpudeck을 엽니다" font-family="system-ui, -apple-system, 'Segoe UI', 'Noto Sans KR', sans-serif">
+  <defs>
+    <marker id="head" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8z" fill="#8a8a8a"/></marker>
+  </defs>
+  <rect width="1000" height="300" rx="10" fill="#0b0b0b"/>
+
+  <rect x="20" y="34" width="300" height="246" rx="8" fill="#141414" stroke="#2c2c2c"/>
+  <text x="36" y="58" fill="#9a9a9a" font-size="13">GPU 서버마다</text>
+  <rect x="36" y="70" width="268" height="56" rx="6" fill="#191919" stroke="#3a3a3a"/>
+  <text x="50" y="93" fill="#ededed" font-size="14" font-weight="600">dcgm-exporter<tspan fill="#9a9a9a" font-weight="400" font-family="ui-monospace, monospace" font-size="12">  :9400</tspan></text>
+  <text x="50" y="113" fill="#9a9a9a" font-size="12">GPU 사용률, 메모리, 온도, 전력</text>
+  <rect x="36" y="138" width="268" height="56" rx="6" fill="#191919" stroke="#3a3a3a" stroke-dasharray="4 3"/>
+  <text x="50" y="161" fill="#ededed" font-size="14" font-weight="600">vLLM /metrics<tspan fill="#9a9a9a" font-weight="400" font-family="ui-monospace, monospace" font-size="12">  :8000</tspan><tspan fill="#9a9a9a" font-weight="400" font-size="12">  · 선택</tspan></text>
+  <text x="50" y="181" fill="#9a9a9a" font-size="12">초당 토큰, 대기열, 지연 시간</text>
+  <rect x="36" y="206" width="268" height="56" rx="6" fill="#191919" stroke="#3a3a3a" stroke-dasharray="4 3"/>
+  <text x="50" y="229" fill="#ededed" font-size="14" font-weight="600">process exporter<tspan fill="#9a9a9a" font-weight="400" font-family="ui-monospace, monospace" font-size="12">  :9101</tspan><tspan fill="#9a9a9a" font-weight="400" font-size="12">  · 선택</tspan></text>
+  <text x="50" y="249" fill="#9a9a9a" font-size="12">GPU 프로세스별 PID, 사용자, 명령</text>
+
+  <rect x="392" y="34" width="462" height="246" rx="8" fill="#141414" stroke="#2c2c2c"/>
+  <text x="408" y="58" fill="#9a9a9a" font-size="13">모니터링 서버 1대</text>
+  <rect x="410" y="121" width="170" height="90" rx="6" fill="#191919" stroke="#3a3a3a"/>
+  <text x="495" y="154" fill="#ededed" font-size="15" font-weight="600" text-anchor="middle">Prometheus</text>
+  <text x="495" y="176" fill="#9a9a9a" font-size="12" text-anchor="middle">메트릭을 수집하고</text>
+  <text x="495" y="192" fill="#9a9a9a" font-size="12" text-anchor="middle">보관</text>
+  <rect x="646" y="121" width="190" height="90" rx="6" fill="#191919" stroke="#338ced" stroke-width="1.5"/>
+  <text x="741" y="154" fill="#ededed" font-size="15" font-weight="600" text-anchor="middle">minus-gpudeck<tspan fill="#9a9a9a" font-weight="400" font-family="ui-monospace, monospace" font-size="12"> :8080</tspan></text>
+  <text x="741" y="176" fill="#9a9a9a" font-size="12" text-anchor="middle">Prometheus의 데이터를</text>
+  <text x="741" y="192" fill="#9a9a9a" font-size="12" text-anchor="middle">그림. 저장하지 않음</text>
+
+  <rect x="892" y="131" width="92" height="70" rx="6" fill="#191919" stroke="#3a3a3a"/>
+  <text x="938" y="162" fill="#ededed" font-size="14" font-weight="600" text-anchor="middle">브라우저</text>
+  <text x="938" y="182" fill="#9a9a9a" font-size="12" text-anchor="middle">한 화면</text>
+
+  <g fill="none" stroke="#8a8a8a" stroke-width="1.5">
+    <path d="M304 98H356V166"/>
+    <path d="M304 234H356V166"/>
+    <path d="M304 166H404" marker-end="url(#head)"/>
+    <path d="M580 166H640" marker-end="url(#head)"/>
+    <path d="M836 166H886" marker-end="url(#head)"/>
+  </g>
+  <g fill="#9a9a9a" font-size="12" text-anchor="middle">
+    <text x="380" y="153">수집</text>
+    <text x="610" y="153">PromQL</text>
+    <text x="861" y="153">HTTP</text>
+  </g>
+</svg>
