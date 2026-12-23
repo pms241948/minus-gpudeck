@@ -57,6 +57,26 @@ export function wattsParts(v) {
   return v >= 1000 ? { value: fixed(v / 1000, 2), unit: 'kW' } : { value: String(Math.round(v)), unit: 'W' };
 }
 
+/** GPU memory in a tight space: "75 GiB", "9.3 GiB". */
+export function bytesShort(v) {
+  if (!has(v)) return DASH;
+  const gib = v / GIB;
+  return `${fixed(gib, gib >= 10 ? 0 : 1)} GiB`;
+}
+
+/** A whole number with thousands separators. */
+export const count = (v) => (has(v) ? fixed(Math.round(v), 0) : DASH);
+
+/** Tokens or requests per second: one decimal until it reaches 100. */
+export const rate = (v) => (has(v) ? fixed(v, v >= 100 ? 0 : 1) : DASH);
+
+/** A latency given in seconds: "180 ms", "1.24 s", "27.4 s". */
+export function duration(v) {
+  if (!has(v)) return DASH;
+  if (v < 1) return `${Math.round(v * 1000)} ms`;
+  return `${fixed(v, v < 10 ? 2 : v < 100 ? 1 : 0)} s`;
+}
+
 export const temp = (v) => (has(v) ? `${Math.round(v)}°C` : DASH);
 
 export function clock(seconds, { date = false, withSeconds = false } = {}) {

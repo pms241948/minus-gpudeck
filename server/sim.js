@@ -30,7 +30,11 @@ const WORKLOADS = [
   { ns: 'ml-research', pod: 'notebook-jhpark-0', user: 'jhpark', ctr: 'notebook', node: 'gpu-a100-02', gpus: [2], kind: 'held', mem: 0.16, procs: ['python -m ipykernel_launcher', 'python -m ipykernel_launcher'] },
   { ns: 'speech', pod: 'whisper-ft-3-b7xq9', user: 'hschoi', ctr: 'main', node: 'gpu-a100-02', gpus: [3, 4], kind: 'bursty', mem: 0.58, procs: ['python finetune.py'] },
   { ns: 'ml-research', pod: 'rag-eval-batch-29417400-zk4pm', user: 'mlops', ctr: 'eval', node: 'gpu-a100-02', gpus: [5], kind: 'batch', mem: 0.44, procs: ['python eval.py'] },
-  { ns: 'llm-serving', pod: 'vllm-qwen-72b-0', user: 'svc-llm', ctr: 'vllm', node: 'gpu-h100-01', gpus: [0, 1, 2, 3], kind: 'serve', mem: 0.9, procs: ['python -m vllm.entrypoints.openai.api_server'] },
+  { ns: 'llm-serving', pod: 'vllm-qwen-72b-0', user: 'svc-llm', ctr: 'vllm', node: 'gpu-h100-01', gpus: [0, 1, 2, 3], kind: 'serve', mem: 0.9, procs: ['python -m vllm.entrypoints.openai.api_server'], vllm: { model: 'Qwen/Qwen2.5-72B-Instruct', peakTps: 1900, slots: 64, demand: 1.05, ttft: 0.19, outTokens: 420, promptTokens: 1800 } },
+  // Asked for more than it can serve at busy hours, so requests queue.
+  { ns: 'llm-serving', pod: 'vllm-deepseek-r1-32b-0', user: 'svc-llm', ctr: 'vllm', node: 'gpu-a100-02', gpus: [6, 7], kind: 'serve', mem: 0.88, procs: ['python -m vllm.entrypoints.openai.api_server'], vllm: { model: 'deepseek-ai/DeepSeek-R1-Distill-Qwen-32B', peakTps: 1150, slots: 32, demand: 1.75, ttft: 0.24, outTokens: 900, promptTokens: 1100 } },
+  { ns: 'llm-serving', pod: 'vllm-llama-8b-0', user: 'svc-llm', ctr: 'vllm', node: 'gpu-l40s-02', gpus: [2], kind: 'serve', mem: 0.86, procs: ['python -m vllm.entrypoints.openai.api_server'], vllm: { model: 'meta-llama/Llama-3.1-8B-Instruct', peakTps: 1500, slots: 48, demand: 0.95, ttft: 0.06, outTokens: 260, promptTokens: 900 } },
+  { ns: 'llm-serving', pod: 'vllm-llama-8b-1', user: 'svc-llm', ctr: 'vllm', node: 'gpu-l40s-02', gpus: [3], kind: 'serve', mem: 0.86, procs: ['python -m vllm.entrypoints.openai.api_server'], vllm: { model: 'meta-llama/Llama-3.1-8B-Instruct', peakTps: 1500, slots: 48, demand: 0.95, ttft: 0.06, outTokens: 260, promptTokens: 900 } },
   { ns: 'ml-research', pod: 'sdxl-train-0', user: 'syoon', ctr: 'trainer', node: 'gpu-h100-01', gpus: [4, 5], kind: 'train', mem: 0.82, procs: ['accelerate launch'] },
   { ns: 'ml-research', pod: 'notebook-syoon-0', user: 'syoon', ctr: 'notebook', node: 'gpu-h100-01', gpus: [6], kind: 'held', mem: 0.31, procs: ['python -m ipykernel_launcher'] },
   { ns: 'vision', pod: 'triton-detector-6d9f7c4b8-2xkvn', user: 'svc-vision', ctr: 'triton', node: 'gpu-l40s-01', gpus: [0], kind: 'serve', mem: 0.52, procs: ['tritonserver'] },
@@ -100,8 +104,8 @@ function utilFor(kind, seed, t) {
       return clamp(95 + 4 * noise(seed, t, 90), 0, 100);
     }
     case 'serve': {
-      // Follows a daily request curve, with traffic jitter on top.
-      const day = 0.5 + 0.5 * Math.sin((2 * Math.PI * (t % 86400)) / 86400 - 2.2);
+      // Follows a daily request curve that peaks at 06:00 UTC, with traffic jitter on top.
+      const day = 0.5 + 0.5 * Math.sin((2 * Math.PI * (t % 86400)) / 86400);
       return clamp(28 + 38 * day + 16 * noise(seed, t, 300) + 7 * noise(seed + 7, t, 35), 2, 100);
     }
     case 'bursty':
@@ -129,6 +133,21 @@ function memFractionFor(w, seed, t) {
   return clamp(w.mem + 0.012 * noise(seed + 11, t, 600), 0, 0.99);
 }
 
+/**
+ * How hard a vLLM server is being asked to work: demand is the share of its
+ * capacity that callers want, served is the share it delivers.
+ */
+function vllmLoad(w, t) {
+  // One curve per replica, so its GPUs and its token rate move together.
+  const seed = hash(`${w.node}/${w.gpus[0]}/${w.pod}`);
+  // The daily request curve of utilFor('serve'), without its fast jitter:
+  // queues and token rates change over minutes, not seconds.
+  const day = 0.5 + 0.5 * Math.sin((2 * Math.PI * (t % 86400)) / 86400);
+  const share = clamp(28 + 38 * day + 16 * noise(seed, t, 2400) + 3 * noise(seed + 7, t, 500), 2, 100) / 100;
+  const demand = share * w.vllm.demand;
+  return { seed, demand, served: Math.min(demand, 0.96) };
+}
+
 const GPUS = [];
 for (const node of NODES) {
   const model = MODELS[node.model];
@@ -154,7 +173,7 @@ export function simulate(t) {
     const processes = [];
     for (const w of g.workloads) {
       const seed = hash(`${g.key}/${w.pod}`);
-      const u = utilFor(w.kind, seed, t);
+      const u = w.vllm ? clamp(100 * vllmLoad(w, t).served + 3 * noise(seed, t, 40), 2, 100) : utilFor(w.kind, seed, t);
       const f = memFractionFor(w, seed, t);
       util += u;
       memFrac += f;
@@ -189,6 +208,39 @@ export function simulate(t) {
       power: Math.round(power * 10) / 10,
       pods: g.workloads.map((w) => ({ namespace: w.ns, pod: w.pod, container: w.ctr })),
       processes,
+    };
+  });
+}
+
+const VLLM_SERVERS = WORKLOADS.filter((w) => w.vllm);
+
+/** State of every vLLM server at unix time t (seconds): one entry per replica. */
+export function simulateServing(t) {
+  return VLLM_SERVERS.map((w) => {
+    const v = w.vllm;
+    const { seed, demand, served } = vllmLoad(w, t);
+    const outputTps = v.peakTps * served * (0.97 + 0.03 * noise(seed + 21, t, 130));
+    const rps = outputTps / v.outTokens;
+    const running = Math.max(0, Math.round(v.slots * served + 1.5 * noise(seed + 23, t, 110)));
+    // Whatever is asked beyond capacity waits in the queue.
+    const backlog = Math.max(0, demand - 0.9);
+    const waiting = Math.round(backlog * v.slots * 2.4 * (1 + 0.15 * noise(seed + 25, t, 140)));
+    const queueTime = waiting ? (waiting / Math.max(rps, 0.2)) * 0.6 : 0.004;
+    const ttft = v.ttft * (1 + 2.2 * served ** 3) + queueTime;
+    const e2e = ttft + v.outTokens / Math.max(outputTps / Math.max(running, 1), 1);
+    return {
+      model: v.model,
+      replica: w.pod,
+      host: w.node,
+      running,
+      waiting,
+      outputTps,
+      promptTps: rps * v.promptTokens,
+      rps,
+      ttft,
+      e2e,
+      queueTime,
+      kvCache: clamp(0.12 + 0.8 * served + 0.04 * noise(seed + 27, t, 120), 0, 1),
     };
   });
 }

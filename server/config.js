@@ -56,6 +56,17 @@ export function loadConfig(env = process.env) {
       host: env.HOST_LABEL || '',
     },
 
+    // vLLM serving metrics, read from the same Prometheus. Optional: without
+    // them the page shows GPUs only.
+    serving: {
+      // Label matchers for the vLLM series; METRIC_SELECTOR unless set.
+      selector: (env.VLLM_METRIC_SELECTOR ?? env.METRIC_SELECTOR ?? '').trim(),
+      modelLabel: env.VLLM_MODEL_LABEL || 'model_name',
+      // Window of the token and request rates. Keep it at least twice the
+      // scrape interval of the vLLM targets.
+      rateWindowSeconds: Math.max(15, num(env, 'VLLM_RATE_WINDOW_SECONDS', 60)),
+    },
+
     thresholds: {
       // A GPU whose memory is held while its utilization stayed under
       // idleUtil for the whole window is reported as idle.
@@ -64,6 +75,8 @@ export function loadConfig(env = process.env) {
       // Memory in use above this share of the GPU counts as "held".
       heldMemoryPercent: num(env, 'HELD_MEMORY_PERCENT', 5),
       hotTemp: num(env, 'HOT_TEMP_CELSIUS', 85),
+      // A model with this many requests waiting is flagged.
+      queueWarn: num(env, 'QUEUE_WARN_REQUESTS', 10),
     },
   };
 }

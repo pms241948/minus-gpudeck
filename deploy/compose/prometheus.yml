@@ -1,4 +1,5 @@
-# Scrapes the two exporters on every GPU server. Replace the example targets.
+# Scrapes the exporters on every GPU server and the vLLM servers. Replace the
+# example targets.
 global:
   scrape_interval: 15s
 
@@ -9,6 +10,14 @@ scrape_configs:
       - targets:
           - gpu-server-01:9400
           - gpu-server-02:9400
+
+  # vLLM: tokens, requests and latency of the served models. Optional. vLLM
+  # serves /metrics on the port of its API.
+  - job_name: vllm
+    static_configs:
+      - targets:
+          - gpu-server-01:8000
+          - gpu-server-02:8000
 
   # minus-gpudeck process exporter: the processes on them. Optional.
   - job_name: minus-gpudeck-process

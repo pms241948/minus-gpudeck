@@ -1,6 +1,8 @@
 // Data source: Prometheus (or anything that speaks its HTTP API, such as
-// Thanos Query or VictoriaMetrics) holding dcgm-exporter metrics.
+// Thanos Query or VictoriaMetrics) holding dcgm-exporter metrics and,
+// optionally, vLLM metrics.
 import { buildSnapshot, detectHostLabel } from '../model.js';
+import { buildServing, servingHistoryQueries, servingQueries } from '../serving.js';
 
 const DCGM_METRICS = 'GPU_UTIL|MEM_COPY_UTIL|FB_USED|FB_FREE|FB_RESERVED|GPU_TEMP|POWER_USAGE';
 const MIB = 1024 * 1024;
@@ -65,22 +67,69 @@ export function createPrometheusSource(config) {
 
   async function snapshot() {
     const window = `${thresholds.idleWindowMinutes}m`;
-    const [samples, windowMax, processSamples] = await Promise.all([
+    const serving = servingQueries(config.serving);
+    const servingKeys = Object.keys(serving);
+    const [samples, windowMax, processSamples, ...servingResults] = await Promise.all([
       query(sel('', `__name__=~"DCGM_FI_DEV_(${DCGM_METRICS})"`)),
       query(`max by (${labels.gpuId}) (max_over_time(${sel('DCGM_FI_DEV_GPU_UTIL')}[${window}]))`),
       // Optional: only present when the minus-gpudeck process exporter runs on the servers.
       query(sel('', '__name__=~"gpudeck_process_gpu_(memory_bytes|util_percent)"')).catch(() => null),
+      // Optional: only present when Prometheus scrapes vLLM servers.
+      ...servingKeys.map((key) => query(serving[key]).catch(() => null)),
     ]);
     const windowMaxUtil = new Map(windowMax.map((s) => [s.metric[labels.gpuId], Number(s.value[1])]));
     if (samples.length) hostLabel = detectHostLabel(samples, labels);
-    return buildSnapshot({ samples, windowMaxUtil, processSamples }, config);
+    const vectors = Object.fromEntries(servingKeys.map((key, i) => [key, servingResults[i]]));
+    return { ...buildSnapshot({ samples, windowMaxUtil, processSamples }, config), serving: buildServing(vectors, config) };
+  }
+
+  function grid(rangeSeconds) {
+    const step = stepFor(rangeSeconds);
+    const end = Math.floor(Date.now() / 1000 / step) * step;
+    return { step, end, start: end - rangeSeconds };
+  }
+
+  async function runRange(queries, { start, end, step }) {
+    const names = Object.keys(queries);
+    const results = await Promise.all(names.map((n) => queryRange(queries[n], start, end, step)));
+    const series = {};
+    names.forEach((n, i) => {
+      series[n] = toPoints(results[i][0]?.values);
+    });
+    return { start, end, step, series };
+  }
+
+  // histogram_quantile gives NaN while no request was made; leave a gap there.
+  const toPoints = (values) => (values || []).map(([t, v]) => [t, Number(v)]).filter(([, v]) => Number.isFinite(v));
+
+  /** Like runRange, but every query returns one series per value of the label. */
+  async function runRangeGrouped(queries, { start, end, step }, label) {
+    const names = Object.keys(queries);
+    const results = await Promise.all(names.map((n) => queryRange(queries[n], start, end, step)));
+    const groups = new Map();
+    names.forEach((n, i) => {
+      for (const { metric, values } of results[i]) {
+        const name = metric[label] || '';
+        if (!groups.has(name)) groups.set(name, Object.fromEntries(names.map((key) => [key, []])));
+        groups.get(name)[n] = toPoints(values);
+      }
+    });
+    return {
+      start,
+      end,
+      step,
+      groups: [...groups].map(([name, series]) => ({ name, series })).sort((a, b) => a.name.localeCompare(b.name, 'en')),
+    };
+  }
+
+  /** History of one served model, of all models together, or of each model on its own. */
+  function servingHistory({ model, byModel, rangeSeconds }) {
+    const queries = servingHistoryQueries(config.serving, model, byModel);
+    return byModel ? runRangeGrouped(queries, grid(rangeSeconds), config.serving.modelLabel) : runRange(queries, grid(rangeSeconds));
   }
 
   /** History of one GPU, of one server, or of every GPU. */
   async function history({ gpu, host, rangeSeconds }) {
-    const step = stepFor(rangeSeconds);
-    const end = Math.floor(Date.now() / 1000 / step) * step;
-    const start = end - rangeSeconds;
     const id = labels.gpuId;
     let queries;
     if (gpu) {
@@ -105,13 +154,7 @@ export function createPrometheusSource(config) {
         power: `sum(${perGpu('DCGM_FI_DEV_POWER_USAGE')})`,
       };
     }
-    const names = Object.keys(queries);
-    const results = await Promise.all(names.map((n) => queryRange(queries[n], start, end, step)));
-    const series = {};
-    names.forEach((n, i) => {
-      series[n] = (results[i][0]?.values || []).map(([t, v]) => [t, Number(v)]);
-    });
-    return { start, end, step, series };
+    return runRange(queries, grid(rangeSeconds));
   }
 
   return {
@@ -120,5 +163,6 @@ export function createPrometheusSource(config) {
     describe: () => url.replace(/\/\/[^@/]*@/, '//'),
     snapshot,
     history,
+    servingHistory,
   };
 }

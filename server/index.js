@@ -76,6 +76,8 @@ export function createApp(config) {
           generatedAt: Date.now(),
           refreshSeconds: config.refreshSeconds,
           thresholds: config.thresholds,
+          // What the serving rates and latency quantiles are measured over, in seconds.
+          windows: { rate: config.serving.rateWindowSeconds, latency: 300 },
           ...data,
         });
       } catch (err) {
@@ -101,6 +103,34 @@ export function createApp(config) {
           source.history({ gpu, host, rangeSeconds: RANGES[range] }),
         );
         sendJson(res, 200, { range, gpu: gpu || null, host: host || null, ...data });
+      } catch (err) {
+        sendSourceError(res, err);
+      }
+      return;
+    }
+
+    if (url.pathname === '/api/serving-history') {
+      const range = url.searchParams.get('range') || '1h';
+      const model = url.searchParams.get('model') || '';
+      const by = url.searchParams.get('by') || '';
+      if (!RANGES[range]) {
+        sendJson(res, 400, { error: { code: 'bad_request', message: `range must be one of ${Object.keys(RANGES).join(', ')}` } });
+        return;
+      }
+      if (model.length > 300) {
+        sendJson(res, 400, { error: { code: 'bad_request', message: 'model is too long' } });
+        return;
+      }
+      if (by && by !== 'model') {
+        sendJson(res, 400, { error: { code: 'bad_request', message: 'by must be "model" when given' } });
+        return;
+      }
+      try {
+        // by=model answers with one group of series per served model instead of their total.
+        const data = await historyCache(JSON.stringify(['serving', range, model, by]), () =>
+          source.servingHistory({ model, byModel: by === 'model', rangeSeconds: RANGES[range] }),
+        );
+        sendJson(res, 200, { range, model: model || null, by: by || null, ...data });
       } catch (err) {
         sendSourceError(res, err);
       }

@@ -1,7 +1,8 @@
 // Data source: the built-in simulator. Needs no GPU server, no Prometheus and
 // no network, so the UI can be tried anywhere.
 import { buildSnapshot } from '../model.js';
-import { simulate } from '../sim.js';
+import { buildServing } from '../serving.js';
+import { simulate, simulateServing } from '../sim.js';
 import { stepFor } from './prometheus.js';
 
 const MIB = 1024 * 1024;
@@ -46,6 +47,32 @@ export function processSamples(states, t) {
   return samples;
 }
 
+/** The simulator's vLLM servers, as the results of the serving queries would look. */
+export function servingVectors(states, t, modelLabel = 'model_name') {
+  const byModel = new Map();
+  for (const s of states) {
+    if (!byModel.has(s.model)) byModel.set(s.model, []);
+    byModel.get(s.model).push(s);
+  }
+  const sum = (values) => values.reduce((a, b) => a + b, 0);
+  const max = (values) => Math.max(...values);
+  const vector = (pick, combine = sum) =>
+    [...byModel].map(([model, replicas]) => ({ metric: { [modelLabel]: model }, value: [t, String(combine(replicas.map(pick)))] }));
+  return {
+    running: vector((s) => s.running),
+    waiting: vector((s) => s.waiting),
+    replicas: vector(() => 1),
+    outputTps: vector((s) => s.outputTps),
+    promptTps: vector((s) => s.promptTps),
+    rps: vector((s) => s.rps),
+    ttftP50: vector((s) => s.ttft, max),
+    ttftP95: vector((s) => s.ttft * 1.8, max),
+    e2eP95: vector((s) => s.e2e * 1.5, max),
+    queueP95: vector((s) => s.queueTime * 1.7, max),
+    cache: vector((s) => s.kvCache, (values) => sum(values) / values.length),
+  };
+}
+
 export function createMockSource(config) {
   async function snapshot() {
     const now = Date.now() / 1000;
@@ -57,10 +84,41 @@ export function createMockSource(config) {
         windowMaxUtil.set(g.uuid, Math.max(windowMaxUtil.get(g.uuid) ?? 0, g.util));
       }
     }
-    return buildSnapshot(
-      { samples: dcgmSamples(states, now), windowMaxUtil, processSamples: processSamples(states, now) },
-      config,
-    );
+    return {
+      ...buildSnapshot({ samples: dcgmSamples(states, now), windowMaxUtil, processSamples: processSamples(states, now) }, config),
+      serving: buildServing(servingVectors(simulateServing(now), now, config.serving.modelLabel), config),
+    };
+  }
+
+  async function servingHistory({ model, byModel, rangeSeconds }) {
+    const step = stepFor(rangeSeconds);
+    const end = Math.floor(Date.now() / 1000 / step) * step;
+    const start = end - rangeSeconds;
+    const empty = () => ({ outputTps: [], waiting: [], running: [], ttft: [] });
+    const total = empty();
+    const groups = new Map();
+    const add = (series, t, states) => {
+      const sum = (f) => states.reduce((acc, s) => acc + f(s), 0);
+      series.outputTps.push([t, sum((s) => s.outputTps)]);
+      series.waiting.push([t, sum((s) => s.waiting)]);
+      series.running.push([t, sum((s) => s.running)]);
+      series.ttft.push([t, Math.max(...states.map((s) => s.ttft * 1.8))]);
+    };
+    for (let t = start; t <= end; t += step) {
+      let states = simulateServing(t);
+      if (model) states = states.filter((s) => s.model === model);
+      if (!states.length) continue;
+      if (!byModel) {
+        add(total, t, states);
+        continue;
+      }
+      for (const name of new Set(states.map((s) => s.model))) {
+        if (!groups.has(name)) groups.set(name, empty());
+        add(groups.get(name), t, states.filter((s) => s.model === name));
+      }
+    }
+    if (!byModel) return { start, end, step, series: total };
+    return { start, end, step, groups: [...groups].map(([name, series]) => ({ name, series })).sort((a, b) => a.name.localeCompare(b.name, 'en')) };
   }
 
   async function history({ gpu, host, rangeSeconds }) {
@@ -82,5 +140,5 @@ export function createMockSource(config) {
     return { start, end, step, series };
   }
 
-  return { type: 'mock', describe: () => 'built-in simulator', snapshot, history };
+  return { type: 'mock', describe: () => 'built-in simulator', snapshot, history, servingHistory };
 }

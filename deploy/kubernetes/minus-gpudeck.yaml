@@ -29,7 +29,8 @@ spec:
           imagePullPolicy: IfNotPresent
           env:
             # Any address that speaks the Prometheus HTTP API (Prometheus,
-            # Thanos Query, VictoriaMetrics).
+            # Thanos Query, VictoriaMetrics). It should hold the dcgm-exporter
+            # series and, for the model panel, the vLLM series.
             - name: PROMETHEUS_URL
               value: http://prometheus.monitoring.svc:9090
             # Shown in the page header.

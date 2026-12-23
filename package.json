@@ -1,7 +1,7 @@
 {
   "name": "minus-gpudeck",
   "version": "0.2.0",
-  "description": "A control-deck view of the GPUs in your servers: load, memory, temperature, power and the processes on each GPU, built on dcgm-exporter and Prometheus.",
+  "description": "GPU server monitoring on one screen: load, memory, temperature and power per GPU, and the tokens, queue and latency of the models vLLM serves on them. Built on dcgm-exporter, vLLM metrics and Prometheus.",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",

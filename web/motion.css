@@ -1,0 +1,132 @@
+/* minus-gpudeck: optional motion.
+ *
+ * Everything here hangs on the data-motion attribute that js/motion.js sets on
+ * <html>: "off" or "full". At "off" none of these rules applies and the
+ * page is the plain one of styles.css. Removing this file and its <link>
+ * removes the effects; the page works without it.
+ *
+ * Rule of thumb: things move when a value changes, and keep moving only where
+ * something needs attention. styles.css switches all of it off under
+ * prefers-reduced-motion.
+ */
+
+/* Pieces that exist only for the effects stay out of the way without them. */
+.now-dot, .flow { display: none; }
+
+/* ---------- first appearance ---------- */
+
+:root:not([data-motion="off"]) .deck.intro > .attention,
+:root:not([data-motion="off"]) .deck.intro > .kpis,
+:root:not([data-motion="off"]) .deck.intro .panel { animation: rise 0.35s ease-out both; }
+:root:not([data-motion="off"]) .deck.intro > .kpis { animation-delay: 0.05s; }
+:root:not([data-motion="off"]) .deck.intro .serving,
+:root:not([data-motion="off"]) .deck.intro .serving-trends { animation-delay: 0.1s; }
+:root:not([data-motion="off"]) .deck.intro .servers,
+:root:not([data-motion="off"]) .deck.intro .gpu-trends { animation-delay: 0.15s; }
+:root:not([data-motion="off"]) .deck.intro .cell { animation: pop 0.3s ease-out both; animation-delay: calc(0.2s + min(var(--i, 0), 40) * 10ms); }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes pop { from { opacity: 0; transform: scale(0.7); } }
+
+/* ---------- a value that changed ---------- */
+
+/* Headline figure: takes the accent for a moment after a jump of 5% or more. */
+:root:not([data-motion="off"]) .kpi-figure .changed { animation: changed 0.9s ease-out; }
+@keyframes changed { from { color: var(--accent); } }
+
+/* Bars glide to their new length. */
+:root:not([data-motion="off"]) .meter i { transition: width 0.6s ease; }
+
+/* A GPU cell whose reading moved a lot gets one ring. */
+:root:not([data-motion="off"]) .cell.bump { animation: bump 0.9s ease-out; }
+@keyframes bump { from { box-shadow: 0 0 0 2px rgba(239, 239, 239, 0.75); } to { box-shadow: 0 0 0 5px rgba(239, 239, 239, 0); } }
+
+/* Rows of the attention list arrive and leave. */
+:root:not([data-motion="off"]) .attention-list li.enter { animation: enter 0.3s ease-out; }
+:root:not([data-motion="off"]) .attention-list li.leave { animation: leave 0.25s ease-in forwards; }
+@keyframes enter { from { opacity: 0; transform: translateX(-10px); } }
+@keyframes leave { to { opacity: 0; transform: translateY(-6px); } }
+
+/* ---------- what needs attention keeps a slow pulse ---------- */
+
+.beacon { position: relative; display: inline-flex; flex: none; align-self: center; line-height: 0; }
+:root:not([data-motion="off"]) .beacon::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: 50%;
+  animation: ring 2.2s ease-out infinite;
+  animation-delay: var(--phase, 0s);
+}
+:root:not([data-motion="off"]) .beacon[data-level="critical"]::after { --ring: 220, 60, 61; }
+:root:not([data-motion="off"]) .beacon[data-level="warning"]::after { --ring: 251, 179, 21; }
+@keyframes ring {
+  0% { box-shadow: 0 0 0 0 rgba(var(--ring), 0.7); }
+  70%, 100% { box-shadow: 0 0 0 7px rgba(var(--ring), 0); }
+}
+
+/* ---------- "now" at the end of each headline trend ---------- */
+
+:root:not([data-motion="off"]) .kpi-trend { position: relative; }
+:root:not([data-motion="off"]) .now-dot {
+  display: block;
+  position: absolute;
+  right: 2px;
+  width: 5px;
+  height: 5px;
+  margin-top: -2.5px;
+  border-radius: 50%;
+  background: var(--accent);
+  transition: top 0.6s ease;
+}
+:root:not([data-motion="off"]) .now-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  --ring: 51, 140, 237;
+  animation: ring 2.6s ease-out infinite;
+}
+
+/* ---------- request flow ---------- */
+
+:root[data-motion="full"] .flow:not([hidden]) { display: block; margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--line); }
+.flow-head, .flow-lane { display: grid; grid-template-columns: minmax(90px, 210px) minmax(0, 1fr) 92px; align-items: center; column-gap: 12px; }
+.flow-head { color: var(--ink-2); font-size: 12px; line-height: 1.3; margin-bottom: 4px; white-space: nowrap; }
+.flow-zones { position: relative; display: flex; min-width: 0; }
+.flow-zones span { overflow: hidden; text-overflow: ellipsis; }
+/* The waiting zone is a fifth of the lane, as in flow.js; what waits is drawn against the gate at its right. */
+.flow-zones span:first-child { flex: 0 0 max(20%, 96px); text-align: right; padding-right: 7px; }
+.flow-zones span:last-child { padding-left: 2px; }
+.flow-rate { text-align: right; font-size: 12.5px; white-space: nowrap; }
+.flow-head .flow-rate { font-size: inherit; }
+.flow-lane { border-radius: 4px; padding: 2px 0; }
+.flow-lane { transition: opacity 0.2s; }
+/* With one model chosen, the others step back. */
+.flow-lanes.has-selection .flow-lane:not(.selected) { opacity: 0.35; }
+.flow-name { display: flex; align-items: center; gap: 7px; min-width: 0; border: 0; background: none; padding: 0; text-align: left; }
+.flow-name .key { width: 8px; height: 8px; }
+.flow-name .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flow-name:hover .mono { text-decoration: underline; text-underline-offset: 3px; }
+/* The lane is as tall as the window allows: 22, 28 or 34px. flow.js sizes its dots to match. */
+.flow-canvas { display: block; width: 100%; height: 28px; }
+
+@media (min-width: 1180px) and (min-height: 680px) {
+  /* With the flow under it, the model panel may take more of the column. */
+  :root[data-motion="full"] .deck[data-serving="on"] .serving { max-height: 56%; }
+}
+@media (min-width: 1180px) and (min-height: 1000px) {
+  .flow-lane { padding: 3px 0; }
+  .flow-canvas { height: 34px; }
+}
+/* Room for the flow on a short window: the GPU model moves to the tooltip. */
+@media (min-width: 1180px) and (min-height: 680px) and (max-height: 840px) {
+  :root[data-motion="full"] .deck[data-serving="on"] .host-model { display: none; }
+  :root[data-motion="full"] .deck[data-serving="on"] .fleet td { padding-top: 1px; padding-bottom: 1px; }
+  :root[data-motion="full"] .deck[data-serving="on"] .models td { padding-top: 4px; padding-bottom: 4px; }
+  :root[data-motion="full"] .flow:not([hidden]) { margin-top: 4px; padding-top: 5px; }
+  :root[data-motion="full"] .flow-lane { padding: 1px 0; }
+  :root[data-motion="full"] .flow-canvas { height: 22px; }
+}
+@media (max-width: 720px) {
+  .flow-head, .flow-lane { grid-template-columns: minmax(70px, 120px) minmax(0, 1fr) 76px; }
+}
